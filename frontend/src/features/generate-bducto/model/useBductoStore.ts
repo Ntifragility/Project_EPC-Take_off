@@ -3,8 +3,8 @@ import { createSingleUndo } from '../../../shared/lib/singleUndo';
 import { BductoPrompt, BductoRow, BductoSource } from '../../../entities/bducto/model/types';
 import { SAMPLE_LY028 } from '../../../entities/bducto/model/catalog';
 import { uid } from '../../../shared/lib/uid';
-import { tramosToAdd, withoutRepeatedUpload } from './importTramos';
-import { findIntroducedTramoCollision } from '../../../entities/takeoff-item/model/itemIdentity';
+import { tramosToAdd, tramoKey } from './importTramos';
+import { bductoBankId, bductoTramoKey, findIntroducedTramoCollision } from '../../../entities/takeoff-item/model/itemIdentity';
 import { BductoAccessoryView, BductoDetailView } from './bductoView';
 
 const STORAGE_KEY = 'epc-bductos-v1';
@@ -25,7 +25,9 @@ function loadPersisted(): PersistedBductos {
       descripcion: row.descripcion ? row.descripcion.replace(/\s*-\s*CERTIFICACI[OÓ]N\s+UL/gi, '') : row.descripcion
     }));
     const loaded = Array.isArray(parsed.sources) ? parsed.sources : [];
-    const sources = withoutRepeatedUpload(loaded, new Set(rows.map(row => row.sourceId)));
+    const rowSourceIds = new Set(rows.map(row => row.sourceId));
+    // Commit-on-confirm invariant: only sources with committed metrado rows live in storage.
+    const sources = loaded.filter(source => rowSourceIds.has(source.id));
     if (sources.length !== loaded.length || rows.some((r, i) => r.descripcion !== rawRows[i]?.descripcion)) {
       persist({ sources, rows });
     }
@@ -36,14 +38,18 @@ function loadPersisted(): PersistedBductos {
 }
 
 function persist(state: PersistedBductos) {
+  if (typeof localStorage === 'undefined') return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
 const bductoUndo = createSingleUndo<PersistedBductos>();
 
 export interface BductoState {
+  /** Committed tramos (always backed by rows and persisted to localStorage). */
   sources: BductoSource[];
   rows: BductoRow[];
+  /** Ephemeral Excel-imported tramos awaiting confirmation. Never persisted. */
+  stagedSources: BductoSource[];
   undoSnapshot: string | null;
   redoSnapshot: string | null;
   /** Tramo ids in the open prompt, in order. Not saved. */
@@ -68,6 +74,7 @@ export interface BductoState {
   armRestore: () => void;
   addSources: (sources: Array<Omit<BductoSource, 'id'>>) => void;
   importExcel: (sources: Array<Omit<BductoSource, 'id'>>) => { added: number; skipped: number };
+  clearStagedSources: () => void;
   setWizard: (sources: BductoSource[], index?: number) => void;
   moveWizard: (index: number) => void;
   loadSample: () => void;
@@ -122,6 +129,7 @@ function remember(get: () => BductoState, set: (partial: Partial<BductoState>) =
 export const useBductoStore = createStore<BductoState>((set, get) => ({
   sources: initial.sources,
   rows: initial.rows,
+  stagedSources: [],
   undoSnapshot: null,
   redoSnapshot: null,
   wizardIds: [],
@@ -160,29 +168,55 @@ export const useBductoStore = createStore<BductoState>((set, get) => ({
   armRestore: () => set({ restoreArmed: true }),
 
   addSources: (incoming) => {
-    const sources = [
-      ...get().sources,
+    const stagedSources = [
+      ...get().stagedSources,
       ...incoming.map(source => ({ ...source, id: uid() }))
     ];
-    remember(get, set, 'addSources', { sources, rows: get().rows });
+    set({ stagedSources });
   },
 
   importExcel: (incoming) => {
-    const fresh = tramosToAdd(get().sources, incoming);
+    const committed = get().sources;
+    const fresh = tramosToAdd(committed, incoming);
     if (fresh.length === 0) return { added: 0, skipped: incoming.length };
-    const base = [...get().sources];
     const accepted: typeof fresh = [];
     for (const candidate of fresh) {
-      const collision = findIntroducedTramoCollision([...base, ...accepted], [...base, ...accepted, candidate]);
+      const collision = findIntroducedTramoCollision([...committed, ...accepted], [...committed, ...accepted, candidate]);
       if (collision) continue;
       accepted.push(candidate);
     }
     if (accepted.length === 0) return { added: 0, skipped: incoming.length };
     const created = accepted.map(source => ({ ...source, id: uid() }));
-    const sources = [...get().sources, ...created];
-    remember(get, set, 'importExcel', { sources, rows: get().rows });
-    set({ wizardIds: created.map(source => source.id), wizardIndex: 0, promptMinimized: false, restoreArmed: false });
+    // Replace any uncommitted staged tramos from earlier in this session that match the new upload.
+    const incomingTramoKeys = new Set(created.map(tramoKey));
+    const incomingBankKeys = new Set(created.map(s => bductoTramoKey(s.plano, bductoBankId(s.tagEnPlano))));
+    const remainingStaged = get().stagedSources.filter(s =>
+      !incomingTramoKeys.has(tramoKey(s)) &&
+      !incomingBankKeys.has(bductoTramoKey(s.plano, bductoBankId(s.tagEnPlano)))
+    );
+    const stagedSources = [...remainingStaged, ...created];
+    set({
+      stagedSources,
+      wizardIds: created.map(source => source.id),
+      wizardIndex: 0,
+      manualDraft: null,
+      promptMinimized: false,
+      restoreArmed: false
+    });
     return { added: created.length, skipped: incoming.length - created.length };
+  },
+
+  clearStagedSources: () => {
+    const stagedIds = new Set(get().stagedSources.map(s => s.id));
+    const wizardIds = get().wizardIds.filter(id => !stagedIds.has(id));
+    const wizardEmpty = wizardIds.length === 0;
+    set({
+      stagedSources: [],
+      wizardIds,
+      wizardIndex: wizardEmpty ? 0 : Math.min(get().wizardIndex, wizardIds.length - 1),
+      promptMinimized: wizardEmpty ? false : get().promptMinimized,
+      restoreArmed: wizardEmpty ? false : get().restoreArmed
+    });
   },
 
   setWizard: (sources, index = 0) => set({
@@ -200,17 +234,29 @@ export const useBductoStore = createStore<BductoState>((set, get) => ({
   },
 
   loadSample: () => {
-    const sources = SAMPLE_LY028.map(source => ({ ...source, id: uid() }));
-    remember(get, set, 'loadSample', { sources, rows: [] });
+    const stagedSources = SAMPLE_LY028.map(source => ({ ...source, id: uid() }));
+    set({
+      stagedSources,
+      wizardIds: stagedSources.map(source => source.id),
+      wizardIndex: 0,
+      manualDraft: null,
+      promptMinimized: false,
+      restoreArmed: false
+    });
   },
 
   removeSource: (id) => {
     const wizardIds = get().wizardIds.filter(sourceId => sourceId !== id);
-    remember(get, set, 'removeSource', {
-      sources: get().sources.filter(source => source.id !== id),
-      rows: get().rows.filter(row => row.sourceId !== id)
-    });
+    const stagedSources = get().stagedSources.filter(source => source.id !== id);
+    const wasCommitted = get().sources.some(source => source.id === id);
+    if (wasCommitted) {
+      remember(get, set, 'removeSource', {
+        sources: get().sources.filter(source => source.id !== id),
+        rows: get().rows.filter(row => row.sourceId !== id)
+      });
+    }
     set({
+      stagedSources,
       wizardIds,
       wizardIndex: wizardIds.length === 0 ? 0 : Math.min(get().wizardIndex, wizardIds.length - 1)
     });
@@ -219,6 +265,7 @@ export const useBductoStore = createStore<BductoState>((set, get) => ({
   clearSources: () => {
     remember(get, set, 'clearSources', { sources: [], rows: [] });
     set({
+      stagedSources: [],
       wizardIds: [],
       wizardIndex: 0,
       promptMinimized: false,
@@ -233,18 +280,29 @@ export const useBductoStore = createStore<BductoState>((set, get) => ({
     const sharedRev = previous.length > 0 && previous.every(row => row.rev === previous[0].rev) ? previous[0].rev : '';
     const targetRev = (prompt.rev ?? sharedRev ?? '').trim().toUpperCase();
     const stamped = targetRev ? rows.map(row => ({ ...row, rev: targetRev })) : rows;
-    const sources = get().sources.map(source =>
-      source.id === sourceId
-        ? {
-            ...source,
-            desde: prompt.desde.trim().toUpperCase(),
-            hasta: prompt.hasta.trim().toUpperCase(),
-            rev: targetRev || source.rev || '0',
-            tagEnPlano: tagEnPlano?.trim().toUpperCase().replace(/\s+/g, ' ') || source.tagEnPlano,
-            prompt
-          }
-        : source
-    );
+
+    const finalize = (source: BductoSource): BductoSource => ({
+      ...source,
+      desde: prompt.desde.trim().toUpperCase(),
+      hasta: prompt.hasta.trim().toUpperCase(),
+      rev: targetRev || source.rev || '0',
+      tagEnPlano: tagEnPlano?.trim().toUpperCase().replace(/\s+/g, ' ') || source.tagEnPlano,
+      prompt
+    });
+
+    const isCommitted = get().sources.some(source => source.id === sourceId);
+    let sources: BductoSource[];
+    let stagedSources = get().stagedSources;
+
+    if (isCommitted) {
+      sources = get().sources.map(source => (source.id === sourceId ? finalize(source) : source));
+    } else {
+      const staged = stagedSources.find(source => source.id === sourceId);
+      if (!staged) return;
+      sources = [...get().sources, finalize(staged)];
+      stagedSources = stagedSources.filter(source => source.id !== sourceId);
+    }
+
     const nextRows = [...get().rows.filter(row => row.sourceId !== sourceId), ...stamped];
     bductoUndo.remember({ sources: get().sources, rows: get().rows });
     persist({ sources, rows: nextRows });
@@ -253,6 +311,7 @@ export const useBductoStore = createStore<BductoState>((set, get) => ({
     set({
       sources,
       rows: nextRows,
+      stagedSources,
       ...historyFlags(),
       wizardIds: done ? [] : get().wizardIds,
       wizardIndex: done ? 0 : nextIndex,
@@ -286,7 +345,7 @@ export const useBductoStore = createStore<BductoState>((set, get) => ({
   },
 
   clearRows: () => {
-    remember(get, set, 'clearRows', { sources: get().sources, rows: [] });
+    remember(get, set, 'clearRows', { sources: [], rows: [] });
   },
 
   undoLastAction: () => {
