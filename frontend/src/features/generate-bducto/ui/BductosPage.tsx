@@ -13,6 +13,7 @@ import './bductos.css';
 export const BductosPage: React.FC = () => {
   const rows = useBductoStore(state => state.rows);
   const sources = useBductoStore(state => state.sources);
+  const stagedSources = useBductoStore(state => state.stagedSources);
   const wizardIds = useBductoStore(state => state.wizardIds);
   const wizardIndex = useBductoStore(state => state.wizardIndex);
   const manualDraft = useBductoStore(state => state.manualDraft);
@@ -26,11 +27,12 @@ export const BductosPage: React.FC = () => {
   const showToast = useUIStore(state => state.showToast);
 
   const found = useMemo(() => {
-    const item = sources.find(source => source.id === wizardIds[wizardIndex]);
+    const targetId = wizardIds[wizardIndex];
+    const item = sources.find(source => source.id === targetId) ?? stagedSources.find(source => source.id === targetId);
     if (!item || item.prompt) return item ?? null;
     const recovered = promptFromRows(item, rows);
     return recovered ? { ...item, prompt: recovered } : item;
-  }, [sources, rows, wizardIds, wizardIndex]);
+  }, [sources, stagedSources, rows, wizardIds, wizardIndex]);
   const manual = manualDraft !== null;
   const current = manualDraft ?? found;
 
@@ -68,6 +70,14 @@ export const BductosPage: React.FC = () => {
       rev: (prompt.rev ?? current.rev ?? '0').trim().toUpperCase(),
       tagEnPlano: tagEnPlano.trim().toUpperCase().replace(/\s+/g, ' ')
     };
+    const isStaged = !sources.some(source => source.id === current.id);
+    if (isStaged) {
+      const tramoCollision = findIntroducedTramoCollision(sources, [...sources, effective]);
+      if (tramoCollision) {
+        showToast(tramoCollisionMessage(tramoCollision), 'warn');
+        return;
+      }
+    }
     const result = expandBducto(effective, prompt, uid);
     if (result.ok === false) {
       showToast(result.error, 'warn');

@@ -18,13 +18,15 @@ function tramoSubtitle(source: BductoSource): string {
 
 export const BductoInsertPanel: React.FC<{ onDone?: () => void }> = ({ onDone }) => {
   const importExcel = useBductoStore(state => state.importExcel);
+  const clearStagedSources = useBductoStore(state => state.clearStagedSources);
   const sources = useBductoStore(state => state.sources);
+  const stagedSources = useBductoStore(state => state.stagedSources);
   const rows = useBductoStore(state => state.rows);
   const setWizard = useBductoStore(state => state.setWizard);
   const showToast = useUIStore(state => state.showToast);
   const [mode, setMode] = useState<InsertMode>('import');
 
-  const pending = sources.filter(source => !rows.some(row => row.sourceId === source.id));
+  const pending = stagedSources;
   const generated = sources.filter(source => rows.some(row => row.sourceId === source.id));
 
   const startManualDraft = useBductoStore(state => state.startManualDraft);
@@ -131,14 +133,19 @@ export const BductoInsertPanel: React.FC<{ onDone?: () => void }> = ({ onDone })
       {pending.length > 0 && (
         <div className="panel-section">
           <div className="panel-section-hd">
-            <span className="panel-section-title">Pendientes</span>
+            <span className="panel-section-title">Pendientes (sesión actual)</span>
           </div>
           <p className="actions-drawer-hint">
-            Los tramos ya generados se quedan en la tabla. Los que faltan siguen aquí.
+            Los tramos confirmados quedan guardados en la tabla. Estos tramos aún no se guardan hasta confirmarlos.
           </p>
-          <button type="button" className="btn btn-primary" style={{ marginTop: '4px' }} onClick={() => { setWizard(pending); onDone?.(); }}>
-            Completar {pending.length} tramo{pending.length === 1 ? '' : 's'}
-          </button>
+          <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+            <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={() => { setWizard(pending); onDone?.(); }}>
+              Completar {pending.length} tramo{pending.length === 1 ? '' : 's'}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={() => clearStagedSources()} title="Descartar tramos pendientes de esta sesión">
+              Descartar
+            </button>
+          </div>
         </div>
       )}
 
