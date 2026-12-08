@@ -2,11 +2,16 @@ import React, { useState } from 'react';
 import { useBductoStore } from '../model/useBductoStore';
 import { BductoSource } from '../../../entities/bducto/model/types';
 import { parseBductoSheet } from '../../../entities/bducto/model/expandBducto';
-import { BDUCTO_TEMPLATE_GUIDE, downloadBductoTemplate } from '../model/exportBductosExcel';
+import { formatBductoImportColumnsList } from '../../../entities/bducto/model/bductoSheetSchema';
+import {
+  BDUCTO_TEMPLATE_GUIDE,
+  downloadBductoRejectedExcel,
+  downloadBductoTemplate
+} from '../model/exportBductosExcel';
 import { siteGuide } from '../../../shared/ui/askSite';
-import { downloadTableXlsx } from '../../../shared/lib/excelTemplates';
 import { readSheetMatrix } from '../../../shared/lib/readSheetMatrix';
 import { useUIStore } from '../../filter-takeoff/model/useUIStore';
+import { useRejectionRulesStore } from '../../rejection-rules/model/useRejectionRulesStore';
 
 type InsertMode = 'import' | 'manual';
 
@@ -24,6 +29,7 @@ export const BductoInsertPanel: React.FC<{ onDone?: () => void }> = ({ onDone })
   const rows = useBductoStore(state => state.rows);
   const setWizard = useBductoStore(state => state.setWizard);
   const showToast = useUIStore(state => state.showToast);
+  const openRejectionRules = useRejectionRulesStore(state => state.openModal);
   const [mode, setMode] = useState<InsertMode>('import');
 
   const pending = stagedSources;
@@ -43,22 +49,7 @@ export const BductoInsertPanel: React.FC<{ onDone?: () => void }> = ({ onDone })
       }
       const { rows: parsedRows, errors, rejectedRows } = parseBductoSheet(matrix);
       if (rejectedRows.length > 0) {
-        void downloadTableXlsx({
-          sheetName: 'Filas_Rechazadas',
-          tableName: 'RECHAZADAS',
-          headers: ['FILA_EXCEL', 'PLANO', 'TAG_EN_PLANO', 'LONGITUD_TUBERIA', 'DESDE', 'HASTA', 'MOTIVO_RECHAZO'],
-          rows: rejectedRows.map(r => [
-            r.fila,
-            r.plano || '',
-            r.tagEnPlano,
-            r.quantity,
-            r.desde,
-            r.hasta,
-            r.motivo
-          ] as (string | number)[]),
-          widths: [12, 22, 18, 12, 12, 12, 55],
-          fileName: 'filas_rechazadas_bducto.xlsx'
-        });
+        void downloadBductoRejectedExcel(rejectedRows);
       }
       if (parsedRows.length === 0) {
         showToast(
@@ -108,7 +99,7 @@ export const BductoInsertPanel: React.FC<{ onDone?: () => void }> = ({ onDone })
             <span className="panel-section-title">Importar tramos</span>
           </div>
           <p className="actions-drawer-hint">
-            Columnas PLANO, DESDE, HASTA, TAG EN PLANO y LONGITUD TUBERÍA. La plantilla trae una fila de ejemplo: reemplázala.
+            Columnas {formatBductoImportColumnsList()}. La plantilla trae una fila de ejemplo: reemplázala.
           </p>
         </div>
       )}
@@ -181,7 +172,7 @@ export const BductoInsertPanel: React.FC<{ onDone?: () => void }> = ({ onDone })
             textAlign: 'center',
             margin: 0
           }}
-          title="Subir Excel o CSV con PLANO, DESDE, HASTA, TAG EN PLANO y LONGITUD TUBERÍA"
+          title={`Subir Excel o CSV con ${formatBductoImportColumnsList()}`}
         >
           <span>Importar</span>
           <input
@@ -197,11 +188,23 @@ export const BductoInsertPanel: React.FC<{ onDone?: () => void }> = ({ onDone })
           className="btn btn-secondary"
           style={{ flex: 1, padding: '7px 10px', fontSize: '11.5px' }}
           onClick={() => { void siteGuide(BDUCTO_TEMPLATE_GUIDE, downloadBductoTemplate); }}
-          title="Descargar plantilla con PLANO, DESDE, HASTA, TAG EN PLANO y LONGITUD TUBERÍA"
+          title={`Descargar plantilla con ${formatBductoImportColumnsList()}`}
         >
           Plantilla
         </button>
       </div>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        style={{ width: '100%', padding: '6px 10px', fontSize: '11.5px', marginTop: '2px' }}
+        onClick={() => {
+          openRejectionRules('bductos');
+          onDone?.();
+        }}
+        title="Activar, desactivar o editar los criterios y mensajes de rechazo de BDUCTOS"
+      >
+        Editar reglas de rechazo
+      </button>
     </div>
   );
 };

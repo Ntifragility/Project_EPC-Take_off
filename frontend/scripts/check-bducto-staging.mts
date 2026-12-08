@@ -1,4 +1,10 @@
-import { expandBducto } from '../src/entities/bducto/model/expandBducto';
+import { expandBducto, parseBductoSheet } from '../src/entities/bducto/model/expandBducto';
+import {
+  BDUCTO_REJECTED_HEADERS,
+  BDUCTO_TEMPLATE_HEADERS,
+  BDUCTO_TEMPLATE_SAMPLE_ROW,
+  buildBductoRejectedReportRows
+} from '../src/entities/bducto/model/bductoSheetSchema';
 import { setCurveCatalog } from '../src/entities/bducto/model/catalog';
 
 function assert(condition: unknown, message: string) {
@@ -107,4 +113,60 @@ assert(useBductoStore.getState().sources.length === 2 && useBductoStore.getState
 const duplicateImport = useBductoStore.getState().importExcel(excelBatch);
 assert(duplicateImport.added === 0 && duplicateImport.skipped === 2, 'fully committed file is rejected as already loaded');
 
-console.log('bducto commit-on-confirm staging checks ok (7/7 scenarios passed)');
+// 8. SSOT column alignment between PLANTILLA and RECHAZADOS + round-trip parsing
+const expectedInputHeaders = ['PLANO', 'DESDE', 'HASTA', 'TAG EN PLANO', 'LONGITUD TUBERÍA'];
+assert(JSON.stringify(BDUCTO_TEMPLATE_HEADERS) === JSON.stringify(expectedInputHeaders), 'PLANTILLA headers match canonical order');
+assert(
+  JSON.stringify(BDUCTO_REJECTED_HEADERS) === JSON.stringify(['FILA ARCHIVO ORIGEN', ...expectedInputHeaders, 'MOTIVO DE RECHAZO']),
+  'RECHAZADOS shares exact order and titles with PLANTILLA'
+);
+
+// Parse a sheet with one invalid row, build RECHAZADOS rows, fix the invalid value, and re-parse RECHAZADOS directly.
+const badSheet = parseBductoSheet([
+  [...BDUCTO_TEMPLATE_HEADERS],
+  [...BDUCTO_TEMPLATE_SAMPLE_ROW],
+  ['P22-DA-3400-07-LY-014', '400-MH-011', '400-PRL-005', '1 VIA, 3", BD.C.2', 0]
+]);
+assert(badSheet.rows.length === 1 && badSheet.rejectedRows.length === 1, 'badSheet rejects zero-length row');
+const rejectedMatrixRows = buildBductoRejectedReportRows(badSheet.rejectedRows);
+assert(
+  rejectedMatrixRows[0][1] === 'P22-DA-3400-07-LY-014' &&
+    rejectedMatrixRows[0][2] === '400-MH-011' &&
+    rejectedMatrixRows[0][3] === '400-PRL-005' &&
+    rejectedMatrixRows[0][4] === '1 VIA, 3", BD.C.2' &&
+    rejectedMatrixRows[0][5] === '0',
+  'rejected row cells align 1:1 with PLANTILLA column order'
+);
+
+// Fix the rejected row's LONGITUD TUBERÍA (col index 5) and re-import the RECHAZADOS sheet directly.
+const fixedRow = [...rejectedMatrixRows[0]];
+fixedRow[5] = 8.4;
+const roundTripped = parseBductoSheet([[...BDUCTO_REJECTED_HEADERS], fixedRow]);
+assert(
+  roundTripped.rows.length === 1 &&
+    roundTripped.rejectedRows.length === 0 &&
+    roundTripped.rows[0].desde === '400-MH-011' &&
+    roundTripped.rows[0].hasta === '400-PRL-005' &&
+    roundTripped.rows[0].tagEnPlano === '1 VIA, 3", BD.C.2' &&
+    roundTripped.rows[0].quantity === 8.4,
+  'fixed RECHAZADOS sheet re-imports cleanly via parseBductoSheet'
+);
+
+// 9. Editing/disabling BDUCTOS rejection rules takes effect in parseBductoSheet
+const { useRejectionRulesStore } = await import('../src/features/rejection-rules/model/useRejectionRulesStore');
+const planoRule = useRejectionRulesStore.getState().getRule('bductos.plano_shape');
+assert(planoRule, 'bductos.plano_shape rule exists');
+if (planoRule) {
+  const shortPlanoSheet = [
+    [...BDUCTO_TEMPLATE_HEADERS],
+    ['LY-028', 'MH-1', 'MH-2', '1 VIA, 3", BD.C.1', 5.0]
+  ];
+  assert(parseBductoSheet(shortPlanoSheet).rejectedRows.length === 1, 'short plano rejected when bductos.plano_shape is active');
+  useRejectionRulesStore.setState({
+    rules: useRejectionRulesStore.getState().rules.map(r => (r.id === 'bductos.plano_shape' ? { ...r, enabled: false } : r))
+  });
+  const relaxed = parseBductoSheet(shortPlanoSheet);
+  assert(relaxed.rows.length === 1 && relaxed.rejectedRows.length === 0, 'short plano accepted when bductos.plano_shape is disabled');
+}
+
+console.log('bducto staging, schema SSOT & rejection rules checks ok (9/9 scenarios passed)');

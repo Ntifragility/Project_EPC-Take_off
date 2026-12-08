@@ -294,7 +294,7 @@ export const UserProfileButton: React.FC = () => {
             type="button"
             onClick={() => {
               setOpen(false);
-              useRejectionRulesStore.getState().setShowModal(true);
+              useRejectionRulesStore.getState().openModal('TODAS');
             }}
             style={{
               width: '100%',

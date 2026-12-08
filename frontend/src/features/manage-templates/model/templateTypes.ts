@@ -1,3 +1,5 @@
+import { formatBductoImportColumnsList } from '../../../entities/bducto/model/bductoSheetSchema';
+
 export type TemplateKey = 'metrado_pat' | 'partidas_master' | 'bductos';
 
 export interface ExcelTemplateRecord {
@@ -37,7 +39,7 @@ export const TEMPLATE_DEFINITIONS: TemplateDefinition[] = [
     key: 'bductos',
     name: 'Plantilla de Bancoductos',
     defaultFileName: 'plantilla_bductos.xlsx',
-    description: 'Columnas: PLANO, DESDE, HASTA, TAG EN PLANO y LONGITUD TUBERÍA.',
+    description: `Columnas: ${formatBductoImportColumnsList()}.`,
     sectionBadge: 'BANCODUCTOS'
   }
 ];

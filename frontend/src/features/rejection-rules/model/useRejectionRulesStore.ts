@@ -14,6 +14,7 @@ export interface RejectionRulesState {
   rules: RejectionRule[];
   loaded: boolean;
   showModal: boolean;
+  initialScope: 'TODAS' | RejectionRuleScope;
   syncing: boolean;
 }
 
@@ -23,6 +24,7 @@ export interface RejectionRulesActions {
   resetRule: (id: string) => Promise<boolean>;
   resetAll: () => Promise<boolean>;
   setShowModal: (show: boolean) => void;
+  openModal: (scope?: 'TODAS' | RejectionRuleScope) => void;
   getRule: (id: string) => RejectionRule | undefined;
   isEnabled: (id: string) => boolean;
   message: (id: string, vars?: Record<string, string | number>) => string;
@@ -108,9 +110,11 @@ export const useRejectionRulesStore = createStore<RejectionRulesStore>((set, get
   rules: mergeWithDefaults(loadCache() || []),
   loaded: false,
   showModal: false,
+  initialScope: 'TODAS',
   syncing: false,
 
-  setShowModal: (show: boolean) => set({ showModal: show }),
+  setShowModal: (show: boolean) => set(show ? { showModal: true } : { showModal: false }),
+  openModal: (scope: 'TODAS' | RejectionRuleScope = 'TODAS') => set({ showModal: true, initialScope: scope }),
 
   getRule: (id: string) => get().rules.find(r => r.id === id),
 

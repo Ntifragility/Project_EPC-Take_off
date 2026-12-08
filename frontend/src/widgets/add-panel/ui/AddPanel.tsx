@@ -8,6 +8,7 @@ import { TakeoffRule } from '../../../entities/takeoff-rule/model/types';
 import { convertSpreadsheetToCsvText } from '../../../shared/lib/csvParser';
 import { downloadMetradoTemplateXlsx, METRADO_TEMPLATE_GUIDE } from '../../../shared/lib/excelTemplates';
 import { executeImportExcel } from '../../../features/import-excel/model/useImportExcel';
+import { useRejectionRulesStore } from '../../../features/rejection-rules/model/useRejectionRulesStore';
 import { siteGuide } from '../../../shared/ui/askSite';
 import { getRuleInsertPreview } from '../../../entities/takeoff-rule/model/ruleInsertPreview';
 import { getCatalogForArea } from '../../../entities/takeoff-rule/model/areaCatalog';
@@ -524,6 +525,18 @@ export const AddPanel: React.FC<AddPanelProps> = ({ onCollapseSidebar }) => {
           Plantilla
         </button>
       </div>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        style={{ width: '100%', padding: '6px 10px', fontSize: '11.5px', marginTop: '2px' }}
+        onClick={() => {
+          useRejectionRulesStore.getState().openModal('metrado');
+          onCollapseSidebar?.();
+        }}
+        title="Activar, desactivar o editar los criterios y mensajes de rechazo al importar Excel"
+      >
+        Editar reglas de rechazo
+      </button>
     </div>
   );
 };

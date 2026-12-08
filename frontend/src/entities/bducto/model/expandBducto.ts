@@ -23,6 +23,11 @@ import {
   ParsedBducto,
   STICK_LENGTH_M
 } from './types';
+import {
+  BDUCTO_IMPORT_COLUMNS,
+  BductoImportFieldKey,
+  matchBductoImportColumn
+} from './bductoSheetSchema';
 import { foldHeaderCell } from '../../../shared/lib/readSheetMatrix';
 import { rejectionRuleSnapshot } from '../../../features/rejection-rules/model/useRejectionRulesStore';
 
@@ -140,20 +145,28 @@ export function buildTagEnPlano(vias: number | string, diameter: string, bankId:
 export function parseBductoSource(source: Pick<BductoSource, 'plano' | 'tagEnPlano' | 'quantity'>): ParsedBducto | string {
   const rej = rejectionRuleSnapshot();
   const minLength = rej.paramNum('bductos.length_positive', 'minLength', 0);
-  if (!Number.isFinite(source.quantity) || source.quantity <= minLength) {
-    if (!rej.isEnabled('bductos.length_positive')) {
-      return 'La longitud debe ser mayor que 0.';
+  if (rej.isEnabled('bductos.length_positive')) {
+    if (!Number.isFinite(source.quantity) || source.quantity <= minLength) {
+      return rej.message('bductos.length_positive');
     }
-    return rej.message('bductos.length_positive');
+  } else if (!Number.isFinite(source.quantity) || source.quantity < 0) {
+    return 'La longitud debe ser un número válido.';
   }
-  const plano = parsePlano(source.plano);
-  const planoOk = plano !== null && (!rej.isEnabled('bductos.plano_shape') || planoMatchesRule(source.plano));
-  if (!planoOk) {
-    if (!rej.isEnabled('bductos.plano_shape')) {
-      return 'El plano debe tener la forma P22-DA-3300-07-LY-028.';
+
+  const trimmedPlano = source.plano.trim().toUpperCase();
+  const parsedPlano = parsePlano(trimmedPlano);
+  if (rej.isEnabled('bductos.plano_shape')) {
+    if (!planoMatchesRule(trimmedPlano)) {
+      return rej.message('bductos.plano_shape');
     }
-    return rej.message('bductos.plano_shape');
+  } else if (!trimmedPlano) {
+    return 'Falta el código de plano.';
   }
+  const plano = parsedPlano ?? {
+    wbs: '',
+    stem: trimmedPlano.replace(/[^A-Z0-9]/g, '')
+  };
+
   const tag = parseTagEnPlano(source.tagEnPlano);
   if (!tag) {
     if (!rej.isEnabled('bductos.tag_shape')) {
@@ -404,21 +417,33 @@ export function parseBductoSheet(matrix: unknown[][]): BductoSheetResult {
   const errors: string[] = [];
   const rejectedRows: BductoRejectedRow[] = [];
   let headerIdx = -1;
-  const cols = { desde: -1, hasta: -1, plano: -1, rev: -1, tag: -1, qty: -1 };
+  const cols: Record<BductoImportFieldKey | 'rev', number> = {
+    plano: -1,
+    desde: -1,
+    hasta: -1,
+    tagEnPlano: -1,
+    quantity: -1,
+    rev: -1
+  };
+  const requiredKeys = BDUCTO_IMPORT_COLUMNS.filter(col => col.required).map(col => col.key);
 
   for (let r = 0; r < Math.min(matrix.length, 20); r++) {
     const line = matrix[r] || [];
-    const found = { desde: -1, hasta: -1, plano: -1, rev: -1, tag: -1, qty: -1 };
+    const found: Record<BductoImportFieldKey | 'rev', number> = {
+      plano: -1,
+      desde: -1,
+      hasta: -1,
+      tagEnPlano: -1,
+      quantity: -1,
+      rev: -1
+    };
     line.forEach((cell, index) => {
       const name = foldHeaderCell(cell);
-      if (name === 'DESDE') found.desde = index;
-      else if (name === 'HASTA') found.hasta = index;
-      else if (name === 'PLANO') found.plano = index;
+      const matched = matchBductoImportColumn(name);
+      if (matched) found[matched] = index;
       else if (name === 'REV' || name === 'REVISION') found.rev = index;
-      else if (name === 'TAG_EN_PLANO' || name === 'TAG') found.tag = index;
-      else if (name === 'LONGITUD_TUBERIA' || name === 'QUANTITY' || name === 'CANTIDAD' || name === 'LONGITUD' || name === 'LONGITUD_M') found.qty = index;
     });
-    if (found.plano >= 0 && found.tag >= 0 && found.qty >= 0) {
+    if (requiredKeys.every(key => found[key] >= 0)) {
       headerIdx = r;
       Object.assign(cols, found);
       break;
@@ -427,17 +452,19 @@ export function parseBductoSheet(matrix: unknown[][]): BductoSheetResult {
 
   if (headerIdx < 0) {
     const rej = rejectionRuleSnapshot();
+    const requiredHeaders = BDUCTO_IMPORT_COLUMNS.filter(col => col.required).map(col => col.header);
+    const fallbackRequired = `${requiredHeaders.slice(0, -1).join(', ')} y ${requiredHeaders[requiredHeaders.length - 1]}`;
     const msg = rej.isEnabled('bductos.header_columns')
       ? rej.message('bductos.header_columns')
-      : 'No encontré las columnas PLANO, TAG EN PLANO y LONGITUD TUBERÍA.';
+      : `No encontré las columnas ${fallbackRequired}.`;
     return { rows, errors: [msg], rejectedRows };
   }
 
   for (let r = headerIdx + 1; r < matrix.length; r++) {
     const line = matrix[r] || [];
     const plano = String(line[cols.plano] ?? '').trim();
-    const tagEnPlano = String(line[cols.tag] ?? '').trim();
-    const qtyRaw = line[cols.qty];
+    const tagEnPlano = String(line[cols.tagEnPlano] ?? '').trim();
+    const qtyRaw = line[cols.quantity];
     const desde = cols.desde >= 0 ? String(line[cols.desde] ?? '').trim() : '';
     const hasta = cols.hasta >= 0 ? String(line[cols.hasta] ?? '').trim() : '';
     const rev = cols.rev >= 0 ? String(line[cols.rev] ?? '').trim().toUpperCase() : '0';

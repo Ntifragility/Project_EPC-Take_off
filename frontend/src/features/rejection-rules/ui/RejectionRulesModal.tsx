@@ -73,6 +73,7 @@ function ParamEditor({
 
 export const RejectionRulesModal: React.FC = () => {
   const showModal = useRejectionRulesStore(state => state.showModal);
+  const initialScope = useRejectionRulesStore(state => state.initialScope);
   const setShowModal = useRejectionRulesStore(state => state.setShowModal);
   const rules = useRejectionRulesStore(state => state.rules);
   const loaded = useRejectionRulesStore(state => state.loaded);
@@ -89,12 +90,13 @@ export const RejectionRulesModal: React.FC = () => {
   const [savingId, setSavingId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (showModal && !loaded) void loadRules();
-  }, [showModal, loaded, loadRules]);
-
-  useEffect(() => {
-    if (!showModal) setDrafts({});
-  }, [showModal]);
+    if (showModal) {
+      setScopeFilter(initialScope);
+      if (!loaded) void loadRules();
+    } else {
+      setDrafts({});
+    }
+  }, [showModal, initialScope, loaded, loadRules]);
 
   // NOTE: this useMemo must stay BEFORE the `if (!showModal) return null`
   // below — hooks must run in the same order on every render, whether the
@@ -186,7 +188,7 @@ export const RejectionRulesModal: React.FC = () => {
             lineHeight: 1.5
           }}
         >
-          💡 Apaga una regla para que esa validación deje de rechazar filas. Edita el <strong>mensaje</strong> que aparece en la columna MOTIVO_RECHAZO y ajusta sus <strong>parámetros</strong> (p. ej. prefijos de TAG permitidos o el patrón del plano). Los cambios se guardan en Supabase y aplican al próximo archivo que importes.
+          💡 Apaga una regla para que esa validación deje de rechazar filas. Edita el <strong>mensaje</strong> que aparece en la columna MOTIVO DE RECHAZO y ajusta sus <strong>parámetros</strong> (p. ej. prefijos de TAG permitidos o el patrón del plano). Los cambios se guardan en Supabase y aplican al próximo archivo que importes.
           {syncing && ' Sincronizando…'}
         </div>
 
@@ -276,7 +278,7 @@ export const RejectionRulesModal: React.FC = () => {
 
                 <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--tx-hd)' }}>
-                    Mensaje de rechazo (MOTIVO_RECHAZO)
+                    Mensaje de rechazo (MOTIVO DE RECHAZO)
                   </span>
                   <textarea
                     className="input"

@@ -1,18 +1,24 @@
 import { BductoRow } from '../../../entities/bducto/model/types';
+import { BductoRejectedRow } from '../../../entities/bducto/model/expandBducto';
+import {
+  BDUCTO_IMPORT_COLUMNS,
+  BDUCTO_REJECTED_HEADERS,
+  BDUCTO_REJECTED_WIDTHS,
+  BDUCTO_TEMPLATE_HEADERS,
+  BDUCTO_TEMPLATE_SAMPLE_ROW,
+  BDUCTO_TEMPLATE_WIDTHS,
+  buildBductoRejectedReportRows
+} from '../../../entities/bducto/model/bductoSheetSchema';
 import { downloadTableXlsx } from '../../../shared/lib/excelTemplates';
 import { sitePrompt } from '../../../shared/ui/askSite';
 import { useTemplatesStore } from '../../manage-templates/model/useTemplatesStore';
 
-export const BDUCTO_TEMPLATE_HEADERS = ['PLANO', 'DESDE', 'HASTA', 'TAG EN PLANO', 'LONGITUD TUBERÍA'] as const;
+export { BDUCTO_TEMPLATE_HEADERS, BDUCTO_REJECTED_HEADERS };
 
 export const BDUCTO_TEMPLATE_GUIDE: { text: string; strong?: boolean }[] = [
   { text: 'Descarga la plantilla, completa la hoja y súbela con Importar.' },
   { text: '' },
-  { text: 'PLANO: Código del plano (ej. P22-DA-3400-07-LY-014).' },
-  { text: 'DESDE: Equipo o punto de origen del tramo (ej. 400-MH-011). Opcional.' },
-  { text: 'HASTA: Equipo o punto de llegada (ej. 400-PRL-005). Opcional.' },
-  { text: 'TAG EN PLANO: Forma 1 VIA, 3", BD.C.1 o 2 VIAS, 2", E.1.' },
-  { text: 'LONGITUD TUBERÍA: Longitud del tramo en metros, mayor que 0 (ej. 2.2).' },
+  ...BDUCTO_IMPORT_COLUMNS.map(col => ({ text: col.guide })),
   { text: '' },
   { text: 'La plantilla trae una fila de ejemplo: reemplázala. Las columnas se reconocen por su cabecera.' }
 ];
@@ -20,7 +26,7 @@ export const BDUCTO_TEMPLATE_GUIDE: { text: string; strong?: boolean }[] = [
 export async function downloadBductoTemplate(): Promise<void> {
   const custom = useTemplatesStore.getState().templates['bductos'];
   if (custom && custom.file_data) {
-    await useTemplatesStore.getState().downloadTemplate('bductos', () => {});
+    await useTemplatesStore.getState().downloadTemplate('bductos', () => { });
     return;
   }
 
@@ -28,10 +34,22 @@ export async function downloadBductoTemplate(): Promise<void> {
     sheetName: 'BDUCTOS',
     tableName: 'PlantillaBductos',
     headers: [...BDUCTO_TEMPLATE_HEADERS],
-    rows: [['P22-DA-3400-07-LY-014', '400-MH-011', '400-PRL-005', '1 VIA, 3", BD.C.1', 2.2]],
-    widths: [28, 18, 18, 32, 20],
+    rows: [[...BDUCTO_TEMPLATE_SAMPLE_ROW]],
+    widths: [...BDUCTO_TEMPLATE_WIDTHS],
     fileName: 'plantilla_bductos.xlsx',
     showRowStripes: false
+  });
+}
+
+export async function downloadBductoRejectedExcel(rejectedRows: BductoRejectedRow[]): Promise<void> {
+  if (rejectedRows.length === 0) return;
+  await downloadTableXlsx({
+    sheetName: 'Filas_Rechazadas',
+    tableName: 'RECHAZADAS',
+    headers: [...BDUCTO_REJECTED_HEADERS],
+    rows: buildBductoRejectedReportRows(rejectedRows),
+    widths: [...BDUCTO_REJECTED_WIDTHS],
+    fileName: 'filas_rechazadas_bducto.xlsx'
   });
 }
 
@@ -70,7 +88,7 @@ export function bductoCell(row: BductoRow, key: string): string | number {
 export async function exportBductosExcel(rows: BductoRow[]): Promise<void> {
   if (rows.length === 0) return;
   // #region agent log
-  fetch('http://127.0.0.1:7553/ingest/a68ab0cd-10e6-497e-8979-86720b62c569',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b40dbc'},body:JSON.stringify({sessionId:'b40dbc',location:'exportBductosExcel.ts:start',message:'export columns',data:{rowCount:rows.length,headers:BDUCTO_COLUMNS.map(column=>column.label),verticalCount:rows.filter(row=>bductoComment(row)==='VERTICAL').length},timestamp:Date.now(),hypothesisId:'C',runId:'post-fix'})}).catch(()=>{});
+  fetch('http://127.0.0.1:7553/ingest/a68ab0cd-10e6-497e-8979-86720b62c569', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': 'b40dbc' }, body: JSON.stringify({ sessionId: 'b40dbc', location: 'exportBductosExcel.ts:start', message: 'export columns', data: { rowCount: rows.length, headers: BDUCTO_COLUMNS.map(column => column.label), verticalCount: rows.filter(row => bductoComment(row) === 'VERTICAL').length }, timestamp: Date.now(), hypothesisId: 'C', runId: 'post-fix' }) }).catch(() => { });
   // #endregion
 
   const dateStr = new Date().toISOString().slice(0, 10);

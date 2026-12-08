@@ -38,7 +38,7 @@ export async function executeImportExcel(csvText: string) {
 
   // If there are rejected rows, generate and download an Excel report
   if (rejectedRows && rejectedRows.length > 0) {
-    const reportHeaders = ['FILA_EXCEL', 'PLANO', 'TAG', 'LONGITUD_CABLE', 'LONGITUD_TUBERIA', 'DETALLE', 'JUMPERS', 'MOTIVO_RECHAZO'];
+    const reportHeaders = ['FILA ARCHIVO ORIGEN', 'PLANO', 'TAG', 'LONGITUD_CABLE', 'LONGITUD_TUBERIA', 'DETALLE', 'JUMPERS', 'MOTIVO DE RECHAZO'];
     const reportRows = rejectedRows.map(r => [
       r.fila,
       r.plano || '',
@@ -49,7 +49,7 @@ export async function executeImportExcel(csvText: string) {
       r.jumpers,
       r.motivo
     ] as (string | number)[]);
-    const reportWidths = [12, 22, 12, 16, 18, 12, 10, 55];
+    const reportWidths = [22, 22, 12, 16, 18, 12, 10, 55];
 
     void downloadTableXlsx({
       sheetName: 'Filas_Rechazadas',
