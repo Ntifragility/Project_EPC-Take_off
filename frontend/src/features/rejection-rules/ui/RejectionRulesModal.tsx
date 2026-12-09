@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Info, RotateCcw, Search } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { ModalShell } from '../../../shared/ui/ModalShell';
 import { useRejectionRulesStore } from '../model/useRejectionRulesStore';
 import {
@@ -20,29 +20,34 @@ function ParamEditor({
 }) {
   if (rule.paramDefs.length === 0) return null;
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
       {rule.paramDefs.map(def => {
         const value = rule.params[def.key];
         return (
           <label key={def.key} className="rr-field-label">
             <span className="rr-field-title">
-              {def.label}
-              {def.hint && <span className="rr-field-hint"> — {def.hint}</span>}
+              {def.label.toUpperCase()}:
+              {def.hint && <span className="rr-field-hint" style={{ textTransform: 'none' }}> — {def.hint}</span>}
             </span>
             {def.type === 'boolean' ? (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={value === true}
-                onClick={() => onChange({ ...rule.params, [def.key]: !(value === true) })}
-                className={`rr-switch${value === true ? ' is-on' : ''}`}
-                style={{ width: 'fit-content' }}
-              >
-                <span className="rr-switch-track">
-                  <span className="rr-switch-thumb" />
-                </span>
-                <span>{value === true ? 'SÍ' : 'NO'}</span>
-              </button>
+              <div style={{ display: 'flex', gap: '6px', maxWidth: '180px' }}>
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...rule.params, [def.key]: true })}
+                  className={`modal-choice${value === true ? ' is-active' : ''}`}
+                  style={{ padding: '6px 10px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  SÍ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange({ ...rule.params, [def.key]: false })}
+                  className={`modal-choice${value !== true ? ' is-active' : ''}`}
+                  style={{ padding: '6px 10px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  NO
+                </button>
+              </div>
             ) : def.type === 'number' ? (
               <input
                 type="number"
@@ -50,7 +55,7 @@ function ParamEditor({
                 className="input"
                 value={typeof value === 'number' ? value : Number(value) || 0}
                 onChange={e => onChange({ ...rule.params, [def.key]: parseFloat(e.target.value) || 0 })}
-                style={{ fontFamily: 'var(--mo)', fontSize: '12px', maxWidth: '180px' }}
+                style={{ height: '34px', fontFamily: 'var(--mo)', fontSize: '12px', maxWidth: '180px' }}
               />
             ) : (
               <input
@@ -58,7 +63,7 @@ function ParamEditor({
                 className="input"
                 value={typeof value === 'string' ? value : String(value ?? '')}
                 onChange={e => onChange({ ...rule.params, [def.key]: e.target.value })}
-                style={{ fontFamily: 'var(--mo)', fontSize: '12px' }}
+                style={{ height: '34px', fontFamily: 'var(--mo)', fontSize: '12px' }}
                 spellCheck={false}
               />
             )}
@@ -212,207 +217,280 @@ export const RejectionRulesModal: React.FC = () => {
   return (
     <ModalShell
       title="Reglas de Rechazo de Excel"
-      subtitle="Activa, desactiva o personaliza qué filas se rechazan al importar y su MOTIVO DE RECHAZO"
+      subtitle="Validaciones activas al importar archivos y texto de MOTIVO DE RECHAZO"
       onClose={() => setShowModal(false)}
-      maxWidth="880px"
+      maxWidth="900px"
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <div className="rr-banner">
-          <Info size={15} style={{ flexShrink: 0, marginTop: '1px', color: 'var(--excel-green)' }} />
-          <div>
-            Usa el interruptor para activar o apagar una validación al instante. Haz clic en una regla para editar su{' '}
-            <strong>MOTIVO DE RECHAZO</strong> y sus <strong>parámetros</strong>. Los cambios se guardan en Supabase y aplican al próximo archivo que importes.
-            {syncing && ' Sincronizando…'}
-          </div>
-        </div>
-
-        <div className="rr-scope-tabs" role="tablist" aria-label="Filtrar por importación">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === 'TODAS'}
-            className={`rr-scope-tab${scopeFilter === 'TODAS' ? ' is-active' : ''}`}
-            onClick={() => setScopeFilter('TODAS')}
+      <div className="modal-bd">
+        {/* SCOPE SEGMENTED SELECTOR (harmonized with RuleTriggerModal) */}
+        <div style={{ marginBottom: '12px' }}>
+          <label
+            style={{
+              display: 'block',
+              fontSize: '11px',
+              fontWeight: 700,
+              color: 'var(--tx-hd)',
+              letterSpacing: '0.04em',
+              marginBottom: '6px'
+            }}
           >
-            <span>Todas</span>
-            <span className="rr-scope-count">({scopeCounts.TODAS || 0})</span>
-          </button>
-          {REJECTION_RULE_SCOPES.map(s => (
+            IMPORTACIÓN / ÁMBITO:
+          </label>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
-              key={s.value}
               type="button"
-              role="tab"
-              aria-selected={scopeFilter === s.value}
-              className={`rr-scope-tab${scopeFilter === s.value ? ' is-active' : ''}`}
-              onClick={() => setScopeFilter(s.value)}
+              onClick={() => setScopeFilter('TODAS')}
+              className={`modal-choice${scopeFilter === 'TODAS' ? ' is-active' : ''}`}
+              style={{ padding: '7px 10px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
             >
-              <span>{s.label}</span>
-              <span className="rr-scope-count">({scopeCounts[s.value] || 0})</span>
+              Todas ({scopeCounts.TODAS || 0})
             </button>
-          ))}
-        </div>
-
-        <div className="rr-toolbar">
-          <div style={{ position: 'relative', flex: 1, minWidth: '200px' }}>
-            <Search
-              size={13}
-              style={{
-                position: 'absolute',
-                left: '9px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: 'var(--mu)',
-                pointerEvents: 'none'
-              }}
-            />
-            <input
-              type="text"
-              className="input"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Buscar regla, código o mensaje…"
-              style={{ fontSize: '12px', width: '100%', paddingLeft: '28px', boxSizing: 'border-box' }}
-            />
-          </div>
-          <button
-            type="button"
-            className="btn-ghost"
-            disabled={savingId === '__all__'}
-            onClick={() => void handleResetAll()}
-            title="Restaurar todas las reglas a fábrica"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', padding: '6px 10px' }}
-          >
-            <RotateCcw size={12} />
-            <span>Restaurar todo</span>
-          </button>
-        </div>
-
-        <div className="rr-list">
-          {filtered.length === 0 && (
-            <div style={{ textAlign: 'center', padding: '24px', color: 'var(--mu)', fontSize: '12px' }}>
-              Sin reglas para este filtro.
-            </div>
-          )}
-          {filtered.map(rule => {
-            const eff = effective(rule);
-            const dirty = isDirty(rule);
-            const expanded = expandedId === rule.id;
-            return (
-              <div
-                key={rule.id}
-                className={`rr-row${expanded ? ' is-expanded' : ''}${dirty ? ' is-dirty' : ''}${!eff.enabled ? ' is-disabled' : ''}`}
+            {REJECTION_RULE_SCOPES.map(s => (
+              <button
+                key={s.value}
+                type="button"
+                onClick={() => setScopeFilter(s.value)}
+                className={`modal-choice${scopeFilter === s.value ? ' is-active' : ''}`}
+                style={{ padding: '7px 10px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
               >
-                <div className="rr-row-summary">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={eff.enabled}
-                    disabled={savingId === rule.id}
-                    onClick={() => void handleQuickToggle(rule)}
-                    className={`rr-switch${eff.enabled ? ' is-on' : ''}`}
-                    title={eff.enabled ? 'Clic para desactivar esta validación' : 'Clic para activar esta validación'}
-                  >
-                    <span className="rr-switch-track">
-                      <span className="rr-switch-thumb" />
-                    </span>
-                    <span>{eff.enabled ? 'Activa' : 'Apagada'}</span>
-                  </button>
-
-                  <div
-                    className="rr-row-main"
-                    onClick={() => setExpandedId(expanded ? null : rule.id)}
-                  >
-                    <div className="rr-row-title-line">
-                      <span className="rr-row-title">{eff.name}</span>
-                      {scopeFilter === 'TODAS' && (
-                        <span className="rr-badge">{scopeLabel(eff.scope)}</span>
-                      )}
-                      {eff.paramDefs.length > 0 && (
-                        <span className="rr-badge is-accent">
-                          {eff.paramDefs.length} parám.
-                        </span>
-                      )}
-                      <span className="rr-code-id">{eff.id}</span>
-                      {dirty && <span className="rr-badge is-warn">Sin guardar</span>}
-                    </div>
-                    <div className="rr-row-desc">{eff.description}</div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => setExpandedId(expanded ? null : rule.id)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '4px 9px',
-                      fontSize: '11.5px',
-                      flexShrink: 0
-                    }}
-                  >
-                    <span>{expanded ? 'Ocultar' : 'Editar'}</span>
-                    {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                  </button>
-                </div>
-
-                {expanded && (
-                  <div className="rr-editor">
-                    <label className="rr-field-label">
-                      <span className="rr-field-title">Mensaje de rechazo (MOTIVO DE RECHAZO)</span>
-                      <textarea
-                        className="input"
-                        value={eff.message}
-                        onChange={e => patchDraft(rule, { message: e.target.value })}
-                        rows={2}
-                        style={{ fontSize: '12px', fontFamily: 'var(--mo)', resize: 'vertical' }}
-                        spellCheck={false}
-                      />
-                      {/{\w+}/.test(eff.message) && (
-                        <span style={{ fontSize: '10.5px', color: 'var(--mu)' }}>
-                          Variables disponibles: {'{tag}'}, {'{plano}'}, {'{rule}'}, {'{detalle}'}, {'{origen}'}, {'{prefixes}'}.
-                        </span>
-                      )}
-                    </label>
-
-                    <ParamEditor rule={eff} onChange={params => patchDraft(rule, { params })} />
-
-                    <div className="rr-editor-actions">
-                      {dirty && (
-                        <button
-                          type="button"
-                          className="btn-ghost"
-                          style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                          onClick={() => handleDiscard(rule)}
-                        >
-                          Descartar
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn-ghost"
-                        style={{ padding: '5px 10px', fontSize: '11.5px' }}
-                        onClick={() => void handleResetOne(rule)}
-                        title="Volver a valores de fábrica"
-                      >
-                        Restaurar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        disabled={!dirty || savingId === rule.id}
-                        onClick={() => void handleSave(rule)}
-                        style={{ padding: '5px 14px', fontSize: '11.5px', opacity: !dirty ? 0.5 : 1 }}
-                      >
-                        {savingId === rule.id ? 'Guardando…' : 'Guardar'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                {s.label} ({scopeCounts[s.value] || 0})
+              </button>
+            ))}
+          </div>
         </div>
+
+        {/* SEARCH INPUT ROW */}
+        <div style={{ marginBottom: '14px' }}>
+          <label
+            style={{
+              display: 'block',
+              fontSize: '11px',
+              fontWeight: 700,
+              color: 'var(--mu)',
+              letterSpacing: '0.04em',
+              marginBottom: '5px'
+            }}
+          >
+            BUSCAR REGLA O MENSAJE:
+          </label>
+          <input
+            type="text"
+            className="input"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Ej. PLANO, TAG, longitud, bductos..."
+            style={{ width: '100%', height: '34px', fontSize: '12.5px', boxSizing: 'border-box' }}
+          />
+        </div>
+
+        {/* RULES TABLE (harmonized with RuleTriggerModal prompt-table) */}
+        <div>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px'
+            }}
+          >
+            <div
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                color: 'var(--tx-hd)',
+                letterSpacing: '0.04em'
+              }}
+            >
+              REGLAS DE VALIDACIÓN ({filtered.length} {filtered.length === 1 ? 'ÍTEM' : 'ÍTEMS'}):
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--mu)', fontFamily: 'var(--mo)' }}>
+              {syncing ? 'Sincronizando con Supabase…' : 'Clic en Estado para activar/apagar · Guardado en Supabase'}
+            </div>
+          </div>
+
+          <div
+            style={{
+              border: '1px solid var(--b1)',
+              borderRadius: '6px',
+              overflow: 'hidden',
+              background: 'var(--s1)',
+              maxHeight: '380px',
+              overflowY: 'auto'
+            }}
+          >
+            <table
+              className="prompt-table"
+              style={{ width: '100%', borderCollapse: 'collapse' }}
+            >
+              <thead>
+                <tr>
+                  <th style={{ width: '105px', textAlign: 'center' }}>ESTADO</th>
+                  <th style={{ width: '235px' }}>REGLA</th>
+                  <th>MOTIVO DE RECHAZO</th>
+                  <th style={{ width: '88px', textAlign: 'center' }}>ACCIÓN</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--mu)', fontSize: '12px' }}>
+                      Sin reglas para el filtro actual.
+                    </td>
+                  </tr>
+                ) : (
+                  filtered.map(rule => {
+                    const eff = effective(rule);
+                    const dirty = isDirty(rule);
+                    const expanded = expandedId === rule.id;
+                    return (
+                      <React.Fragment key={rule.id}>
+                        <tr style={{ opacity: eff.enabled ? 1 : 0.65 }}>
+                          <td style={{ padding: '7px 8px', textAlign: 'center', verticalAlign: 'middle' }}>
+                            <button
+                              type="button"
+                              disabled={savingId === rule.id}
+                              onClick={() => void handleQuickToggle(rule)}
+                              title={eff.enabled ? 'Clic para apagar esta regla' : 'Clic para activar esta regla'}
+                              style={{
+                                width: '100%',
+                                minWidth: '82px',
+                                padding: '4px 6px',
+                                fontSize: '11px',
+                                fontFamily: 'var(--mo)',
+                                fontWeight: 600,
+                                textAlign: 'center',
+                                cursor: 'pointer',
+                                border: eff.enabled ? '1px solid #a7f3d0' : '1px solid var(--b1)',
+                                borderRadius: '4px',
+                                background: eff.enabled ? 'var(--excel-green-subtle)' : 'var(--s2)',
+                                color: eff.enabled ? 'var(--excel-green)' : 'var(--mu)'
+                              }}
+                            >
+                              {eff.enabled ? 'Activa' : 'Apagada'}
+                            </button>
+                          </td>
+                          <td
+                            style={{ padding: '7px 10px', verticalAlign: 'middle', cursor: 'pointer' }}
+                            onClick={() => setExpandedId(expanded ? null : rule.id)}
+                          >
+                            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--tx-hd)', lineHeight: 1.3 }}>
+                              {eff.name}
+                              {dirty && (
+                                <span style={{ marginLeft: '6px', fontSize: '10px', color: 'var(--am)', fontWeight: 700 }}>
+                                  ● sin guardar
+                                </span>
+                              )}
+                            </div>
+                            <div style={{ fontSize: '10.5px', color: 'var(--mu)', fontFamily: 'var(--mo)', marginTop: '2px' }}>
+                              {scopeFilter === 'TODAS' ? `${scopeLabel(eff.scope)} · ` : ''}
+                              {eff.id}
+                              {eff.paramDefs.length > 0 ? ` · ${eff.paramDefs.length} parám.` : ''}
+                            </div>
+                          </td>
+                          <td
+                            style={{ padding: '7px 10px', verticalAlign: 'middle', cursor: 'pointer' }}
+                            onClick={() => setExpandedId(expanded ? null : rule.id)}
+                          >
+                            <div style={{ fontSize: '11.5px', fontWeight: 500, color: 'var(--tx)', lineHeight: 1.35 }}>
+                              {eff.message}
+                            </div>
+                            <div style={{ fontSize: '11px', color: 'var(--mu)', marginTop: '2px', lineHeight: 1.3 }}>
+                              {eff.description}
+                            </div>
+                          </td>
+                          <td style={{ padding: '7px 8px', textAlign: 'center', verticalAlign: 'middle' }}>
+                            <button
+                              type="button"
+                              className="btn-ghost"
+                              style={{ padding: '4px 10px', fontSize: '11.5px', width: '100%' }}
+                              onClick={() => setExpandedId(expanded ? null : rule.id)}
+                            >
+                              {expanded ? 'Ocultar' : 'Editar'}
+                            </button>
+                          </td>
+                        </tr>
+                        {expanded && (
+                          <tr>
+                            <td colSpan={4} style={{ padding: '12px 14px', background: 'var(--s2)' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                <label className="rr-field-label">
+                                  <span className="rr-field-title">MENSAJE DE RECHAZO (MOTIVO DE RECHAZO):</span>
+                                  <textarea
+                                    className="input"
+                                    value={eff.message}
+                                    onChange={e => patchDraft(rule, { message: e.target.value })}
+                                    rows={2}
+                                    style={{ fontSize: '12px', fontFamily: 'var(--mo)', resize: 'vertical' }}
+                                    spellCheck={false}
+                                  />
+                                  {/{\w+}/.test(eff.message) && (
+                                    <span style={{ fontSize: '10.5px', color: 'var(--mu)' }}>
+                                      Variables disponibles: {'{tag}'}, {'{plano}'}, {'{rule}'}, {'{detalle}'}, {'{origen}'}, {'{prefixes}'}.
+                                    </span>
+                                  )}
+                                </label>
+
+                                <ParamEditor rule={eff} onChange={params => patchDraft(rule, { params })} />
+
+                                <div className="rr-editor-actions">
+                                  {dirty && (
+                                    <button
+                                      type="button"
+                                      className="btn-ghost"
+                                      style={{ padding: '5px 10px', fontSize: '11.5px' }}
+                                      onClick={() => handleDiscard(rule)}
+                                    >
+                                      Descartar
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="btn-ghost"
+                                    style={{ padding: '5px 10px', fontSize: '11.5px' }}
+                                    onClick={() => void handleResetOne(rule)}
+                                    title="Volver a valores de fábrica"
+                                  >
+                                    Restaurar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn-primary"
+                                    disabled={!dirty || savingId === rule.id}
+                                    onClick={() => void handleSave(rule)}
+                                    style={{ padding: '5px 14px', fontSize: '11.5px', opacity: !dirty ? 0.5 : 1 }}
+                                  >
+                                    {savingId === rule.id ? 'Guardando…' : 'Guardar'}
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div className="modal-ft" style={{ justifyContent: 'space-between' }}>
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={savingId === '__all__'}
+          onClick={() => void handleResetAll()}
+          title="Restaurar todas las reglas a fábrica"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+        >
+          <RotateCcw size={13} />
+          <span>Restaurar todo</span>
+        </button>
+        <button type="button" className="btn-primary" onClick={() => setShowModal(false)}>
+          Listo
+        </button>
       </div>
     </ModalShell>
   );
