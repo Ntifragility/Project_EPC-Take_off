@@ -28,6 +28,12 @@ import {
   BductoImportFieldKey,
   matchBductoImportColumn
 } from './bductoSheetSchema';
+import {
+  BductoFormulaVars,
+  evaluateBductoFormula,
+  getBductoRecipe,
+  renderBductoTemplate
+} from './bductoRecipe';
 import { foldHeaderCell } from '../../../shared/lib/readSheetMatrix';
 import { rejectionRuleSnapshot } from '../../../features/rejection-rules/model/useRejectionRulesStore';
 
@@ -267,90 +273,191 @@ export function expandBducto(
     if (tagged) piece += 1;
   };
 
-  for (const length of sticks) {
-    pushMeasured('conduit', conduitDescription(parsed.diameter), parsed.diameter, length, parsed.vias, true);
-  }
-
   const numberOfUnions = Math.max(0, sticks.length - 1);
-  if (numberOfUnions > 0) {
-    const lossFactor = getJointLossPerStick(parsed.diameter);
-    const totalJoints = numberOfUnions * parsed.vias;
-    pushMeasured('conduit', conduitDescription(parsed.diameter), parsed.diameter, lossFactor, totalJoints, true);
-  }
-
   const terminalCount = Math.round(prompt.terminalCount);
-  if (terminalCount > 0) {
-    rows.push(
-      countedAccessory(
-        {
-          id: newId(),
-          ...shared,
-          tagUnico: '',
-          descripcion: terminalDescription(parsed.diameter),
-          diametro: terminalDiametro(parsed.diameter),
-          kind: 'terminal'
-        },
-        terminalCount
-      )
-    );
-  }
-
   const unionCount = Math.round(prompt.unionCount);
-  if (unionCount > 0) {
-    rows.push(
-      countedAccessory(
-        {
-          id: newId(),
-          ...shared,
-          tagUnico: '',
-          descripcion: unionDescription(parsed.diameter),
-          diametro: unionDiametro(parsed.diameter),
-          kind: 'union'
-        },
-        unionCount
-      )
-    );
-  }
-
-  for (const line of prompt.elevations) {
-    const length = round2(line.lengthM);
-    const quantity = Math.round(line.quantity);
-    if (length <= 0 || quantity <= 0) continue;
-    pushMeasured('elevation', conduitDescription(parsed.diameter), parsed.diameter, length, quantity, true);
-  }
-
+  const adaptadorCount = Math.round(prompt.adaptadorCount);
   const usesRightAngle = prompt.curves.some(choice => {
     if (Math.round(choice.quantity) <= 0) return false;
     const item = getCurveCatalog().find(curve => curve.id === choice.catalogId);
     return Boolean(item && item.diameter === parsed.diameter && isRightAngleCurve(item));
   });
-  const adaptadorCount = Math.round(prompt.adaptadorCount);
-  if (usesRightAngle && adaptadorCount > 0) {
-    rows.push(
-      countedAccessory(
-        {
+
+  const formulaVars: BductoFormulaVars = {
+    longitud: lengthM,
+    vias: parsed.vias,
+    tramos: sticks.length,
+    uniones_embone: numberOfUnions,
+    terminales: terminalCount,
+    uniones: unionCount,
+    adaptadores: adaptadorCount
+  };
+
+  for (const recipeItem of getBductoRecipe()) {
+    if (!recipeItem.enabled) continue;
+    const customDesc = recipeItem.descripcion.trim()
+      ? renderBductoTemplate(recipeItem.descripcion, parsed.diameter)
+      : '';
+    const customDiam = recipeItem.diametro.trim()
+      ? renderBductoTemplate(recipeItem.diametro, parsed.diameter)
+      : '';
+
+    if (recipeItem.role === 'conduit') {
+      const desc = customDesc || conduitDescription(parsed.diameter);
+      const diam = customDiam || parsed.diameter;
+      for (const length of sticks) {
+        pushMeasured('conduit', desc, diam, length, parsed.vias, true);
+      }
+      continue;
+    }
+
+    if (recipeItem.role === 'joint_loss') {
+      if (numberOfUnions > 0) {
+        const lossFactor = getJointLossPerStick(parsed.diameter);
+        const totalJoints = evaluateBductoFormula(recipeItem.cantFormula, formulaVars) ?? numberOfUnions * parsed.vias;
+        if (totalJoints > 0) {
+          pushMeasured(
+            'conduit',
+            customDesc || conduitDescription(parsed.diameter),
+            customDiam || parsed.diameter,
+            lossFactor,
+            totalJoints,
+            true
+          );
+        }
+      }
+      continue;
+    }
+
+    if (recipeItem.role === 'terminal') {
+      const count = Math.round(evaluateBductoFormula(recipeItem.cantFormula, formulaVars) ?? terminalCount);
+      if (count > 0) {
+        rows.push(
+          countedAccessory(
+            {
+              id: newId(),
+              ...shared,
+              tagUnico: '',
+              descripcion: customDesc || terminalDescription(parsed.diameter),
+              diametro: customDiam || terminalDiametro(parsed.diameter),
+              kind: 'terminal',
+              comentario: recipeItem.comentario || ''
+            },
+            count
+          )
+        );
+      }
+      continue;
+    }
+
+    if (recipeItem.role === 'union') {
+      const count = Math.round(evaluateBductoFormula(recipeItem.cantFormula, formulaVars) ?? unionCount);
+      if (count > 0) {
+        rows.push(
+          countedAccessory(
+            {
+              id: newId(),
+              ...shared,
+              tagUnico: '',
+              descripcion: customDesc || unionDescription(parsed.diameter),
+              diametro: customDiam || unionDiametro(parsed.diameter),
+              kind: 'union',
+              comentario: recipeItem.comentario || ''
+            },
+            count
+          )
+        );
+      }
+      continue;
+    }
+
+    if (recipeItem.role === 'elevation') {
+      const desc = customDesc || conduitDescription(parsed.diameter);
+      const diam = customDiam || parsed.diameter;
+      for (const line of prompt.elevations) {
+        const length = round2(line.lengthM);
+        const quantity = Math.round(line.quantity);
+        if (length <= 0 || quantity <= 0) continue;
+        pushMeasured('elevation', desc, diam, length, quantity, true);
+      }
+      continue;
+    }
+
+    if (recipeItem.role === 'adaptador') {
+      const count = Math.round(evaluateBductoFormula(recipeItem.cantFormula, formulaVars) ?? adaptadorCount);
+      if (usesRightAngle && count > 0) {
+        rows.push(
+          countedAccessory(
+            {
+              id: newId(),
+              ...shared,
+              tagUnico: '',
+              descripcion: customDesc || adaptadorDescription(parsed.diameter),
+              diametro: customDiam || adaptadorDiametro(parsed.diameter),
+              kind: 'adaptador',
+              comentario: recipeItem.comentario || ''
+            },
+            count
+          )
+        );
+      }
+      continue;
+    }
+
+    if (recipeItem.role === 'curve') {
+      for (const choice of prompt.curves) {
+        const quantity = Math.round(choice.quantity);
+        const length = round2(choice.lengthM);
+        if (quantity <= 0 || length <= 0) continue;
+        const catalogItem = getCurveCatalog().find(item => item.id === choice.catalogId);
+        if (!catalogItem || catalogItem.diameter !== parsed.diameter) continue;
+        pushMeasured('curve', curveDescription(catalogItem), curveDiametro(catalogItem), length, quantity, true);
+      }
+      continue;
+    }
+
+    if (recipeItem.role === 'cinta') {
+      const cintaLen = evaluateBductoFormula(recipeItem.longitudFormula, formulaVars) ?? lengthM;
+      const cintaCant = evaluateBductoFormula(recipeItem.cantFormula, formulaVars) ?? 1;
+      if (cintaLen > 0 && cintaCant > 0) {
+        rows.push({
           id: newId(),
           ...shared,
           tagUnico: '',
-          descripcion: adaptadorDescription(parsed.diameter),
-          diametro: adaptadorDiametro(parsed.diameter),
-          kind: 'adaptador'
-        },
-        adaptadorCount
-      )
-    );
-  }
+          descripcion: customDesc || cintaDescription(),
+          diametro: customDiam || CINTA_DIAMETRO,
+          longitudM: round2(cintaLen),
+          cantXd: round2(cintaCant),
+          metrado: round2(cintaLen * cintaCant),
+          und: recipeItem.und || 'm',
+          kind: 'cinta',
+          comentario: recipeItem.comentario || ''
+        });
+      }
+      continue;
+    }
 
-  for (const choice of prompt.curves) {
-    const quantity = Math.round(choice.quantity);
-    const length = round2(choice.lengthM);
-    if (quantity <= 0 || length <= 0) continue;
-    const catalogItem = getCurveCatalog().find(item => item.id === choice.catalogId);
-    if (!catalogItem || catalogItem.diameter !== parsed.diameter) continue;
-    pushMeasured('curve', curveDescription(catalogItem), curveDiametro(catalogItem), length, quantity, true);
+    if (recipeItem.role === 'custom') {
+      const desc = customDesc || recipeItem.name.trim();
+      if (!desc) continue;
+      const itemLen = evaluateBductoFormula(recipeItem.longitudFormula, formulaVars) ?? 0;
+      const itemCant = evaluateBductoFormula(recipeItem.cantFormula, formulaVars) ?? 0;
+      if (itemLen <= 0 || itemCant <= 0) continue;
+      rows.push({
+        id: newId(),
+        ...shared,
+        tagUnico: '',
+        descripcion: desc,
+        diametro: customDiam || parsed.diameter,
+        longitudM: round2(itemLen),
+        cantXd: round2(itemCant),
+        metrado: round2(itemLen * itemCant),
+        und: recipeItem.und || 'und',
+        kind: 'custom',
+        comentario: recipeItem.comentario || ''
+      });
+    }
   }
-
-  pushMeasured('cinta', cintaDescription(), CINTA_DIAMETRO, lengthM, 1, false);
 
   // #region agent log
   fetch('http://127.0.0.1:7553/ingest/a68ab0cd-10e6-497e-8979-86720b62c569',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'b40dbc'},body:JSON.stringify({sessionId:'b40dbc',location:'expandBducto.ts:return',message:'row comments',data:{kinds:rows.map(row=>row.kind),comments:rows.map(row=>row.comentario),zeroElevations:prompt.elevations.filter(line=>line.lengthM<=0||line.quantity<=0).length},timestamp:Date.now(),hypothesisId:'B',runId:'post-fix'})}).catch(()=>{});

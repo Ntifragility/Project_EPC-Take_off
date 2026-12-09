@@ -5,6 +5,11 @@ import {
   BDUCTO_TEMPLATE_SAMPLE_ROW,
   buildBductoRejectedReportRows
 } from '../src/entities/bducto/model/bductoSheetSchema';
+import {
+  defaultBductoRecipe,
+  evaluateBductoFormula,
+  setBductoRecipe
+} from '../src/entities/bducto/model/bductoRecipe';
 import { setCurveCatalog } from '../src/entities/bducto/model/catalog';
 
 function assert(condition: unknown, message: string) {
@@ -169,4 +174,60 @@ if (planoRule) {
   assert(relaxed.rows.length === 1 && relaxed.rejectedRows.length === 0, 'short plano accepted when bductos.plano_shape is disabled');
 }
 
-console.log('bducto staging, schema SSOT & rejection rules checks ok (9/9 scenarios passed)');
+// 10. Data-driven BDUCTOS BOM Recipe: toggle built-in items + add custom formula-driven items
+const formulaVal = evaluateBductoFormula('uniones_embone * vias + 2', {
+  longitud: 19.3,
+  vias: 12,
+  tramos: 7,
+  uniones_embone: 6,
+  terminales: 24,
+  uniones: 12,
+  adaptadores: 4
+});
+assert(formulaVal === 74, `formula evaluator computes expected value (got ${formulaVal})`);
+
+// Disable CINTA ROJA and add a custom SEPARADOR item
+const customRecipe = [
+  ...defaultBductoRecipe().map(item => (item.id === 'builtin.cinta' ? { ...item, enabled: false } : item)),
+  {
+    id: 'custom.separador',
+    role: 'custom' as const,
+    builtIn: false,
+    enabled: true,
+    name: 'Separador PVC',
+    descripcion: 'SEPARADOR PVC D={diametro}',
+    diametro: '{diametro}',
+    und: 'und',
+    longitudFormula: '1',
+    cantFormula: 'vias * 2',
+    comentario: 'EXTRA',
+    orderIndex: 90
+  }
+];
+setBductoRecipe(customRecipe);
+
+let recipeRowSeq = 0;
+const customExpanded = expandBducto(
+  { id: 'recipe-s1', plano: 'P22-DA-3300-07-LY-028', tagEnPlano: '4 VIAS, 3", BD.A.1', quantity: 6.1 },
+  { desde: 'MH-1', hasta: 'MH-2', terminalCount: 2, unionCount: 4, adaptadorCount: 0, curves: [], elevations: [{ lengthM: 0, quantity: 0 }] },
+  () => `rec-${++recipeRowSeq}`
+);
+assert(customExpanded.ok, 'custom recipe expand succeeds');
+if (customExpanded.ok) {
+  assert(!customExpanded.rows.some(r => r.kind === 'cinta'), 'disabled CINTA ROJA is omitted');
+  const sep = customExpanded.rows.find(r => r.kind === 'custom');
+  assert(
+    Boolean(sep) &&
+      sep?.descripcion === 'SEPARADOR PVC D=3"' &&
+      sep.diametro === '3"' &&
+      sep.cantXd === 8 &&
+      sep.metrado === 8 &&
+      sep.und === 'und' &&
+      sep.comentario === 'EXTRA',
+    'custom BOM item expands with {diametro} and vias * 2 formula'
+  );
+}
+// Restore default recipe
+setBductoRecipe(defaultBductoRecipe());
+
+console.log('bducto staging, schema SSOT, rejection rules & BOM recipe checks ok (10/10 scenarios passed)');

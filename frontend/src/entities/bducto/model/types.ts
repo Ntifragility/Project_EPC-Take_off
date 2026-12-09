@@ -1,6 +1,6 @@
 export const STICK_LENGTH_M = 3.05;
 
-export type BductoUnit = 'm' | 'und';
+export type BductoUnit = 'm' | 'und' | (string & {});
 
 export type BductoKind =
   | 'conduit'
@@ -9,7 +9,8 @@ export type BductoKind =
   | 'cinta'
   | 'terminal'
   | 'union'
-  | 'adaptador';
+  | 'adaptador'
+  | 'custom';
 
 export interface BductoSource {
   id: string;

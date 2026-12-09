@@ -2621,3 +2621,281 @@ body.tools-panel-open .takeoff-table-scroll-container {
   justify-content: center;
 }
 
+/* ==========================================================================
+   Rejection Rules & BOM Recipe Editor (Office 365 / Excel Theme)
+   ========================================================================== */
+.rr-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--excel-green-subtle);
+  border: 1px solid var(--excel-green-light);
+  border-left: 3px solid var(--excel-green);
+  color: var(--tx);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.rr-banner code {
+  font-family: var(--mo);
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: var(--s1);
+  border: 1px solid var(--b1);
+  color: var(--tx-hd);
+}
+
+.rr-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rr-scope-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.rr-scope-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mu);
+  background: var(--s2);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.rr-scope-tab:hover {
+  color: var(--tx-hd);
+  border-color: var(--b2);
+  background: var(--s3);
+}
+
+.rr-scope-tab.is-active {
+  background: var(--excel-green-light);
+  border-color: var(--excel-green);
+  color: var(--excel-green-dark);
+}
+
+body:not(.light-theme):not(.light-mode) .rr-scope-tab.is-active {
+  color: #8ee0b0;
+}
+
+.rr-scope-count {
+  font-family: var(--mo);
+  font-size: 10.5px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.rr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 54vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.rr-row {
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-lg);
+  background: var(--s1);
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.rr-row:hover {
+  border-color: var(--b2);
+}
+
+.rr-row.is-expanded {
+  border-color: var(--excel-green);
+  box-shadow: var(--card-shadow);
+}
+
+.rr-row.is-dirty {
+  border-color: var(--am);
+}
+
+.rr-row.is-disabled .rr-row-summary {
+  opacity: 0.68;
+}
+
+.rr-row-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+}
+
+.rr-row-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.rr-row-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rr-row-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tx-hd);
+}
+
+.rr-row-desc {
+  font-size: 11.5px;
+  color: var(--mu);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.rr-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--s3);
+  border: 1px solid var(--b1);
+  color: var(--tx);
+  white-space: nowrap;
+}
+
+.rr-badge.is-accent {
+  background: var(--excel-green-light);
+  border-color: var(--excel-green);
+  color: var(--excel-green-dark);
+}
+
+body:not(.light-theme):not(.light-mode) .rr-badge.is-accent {
+  color: #8ee0b0;
+}
+
+.rr-badge.is-warn {
+  background: var(--am-dim);
+  border-color: var(--am);
+  color: var(--am);
+}
+
+.rr-code-id {
+  font-size: 10.5px;
+  color: var(--di);
+  font-family: var(--mo);
+}
+
+/* Compact Excel-green toggle switch */
+.rr-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 3px 8px 3px 4px;
+  border: 1px solid var(--b1);
+  border-radius: 14px;
+  background: var(--s2);
+  color: var(--mu);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.rr-switch:hover {
+  border-color: var(--b2);
+}
+
+.rr-switch-track {
+  position: relative;
+  width: 26px;
+  height: 14px;
+  border-radius: 10px;
+  background: var(--b2);
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+
+.rr-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.15s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.rr-switch.is-on {
+  background: var(--excel-green-subtle);
+  border-color: var(--excel-green);
+  color: var(--excel-green-dark);
+}
+
+body:not(.light-theme):not(.light-mode) .rr-switch.is-on {
+  color: #8ee0b0;
+}
+
+.rr-switch.is-on .rr-switch-track {
+  background: var(--excel-green);
+}
+
+.rr-switch.is-on .rr-switch-thumb {
+  transform: translateX(12px);
+}
+
+.rr-editor {
+  border-top: 1px solid var(--b1);
+  background: var(--s2);
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rr-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rr-field-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tx-hd);
+}
+
+.rr-field-hint {
+  font-weight: 400;
+  color: var(--mu);
+}
+
+.rr-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+

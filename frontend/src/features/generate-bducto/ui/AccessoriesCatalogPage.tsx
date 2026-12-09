@@ -2,16 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { CurveCatalogPage } from './CurveCatalogPage';
 import { JointLossCatalogSection } from './JointLossCatalogSection';
 import { MaterialCatalogSection } from './MaterialCatalogSection';
+import { RecipeCatalogSection } from './RecipeCatalogSection';
 import './bductos.css';
 
-const DRAWER_WIDTHS: Record<'curvas' | 'embone' | 'materiales', string> = {
+const DRAWER_WIDTHS: Record<'curvas' | 'embone' | 'materiales' | 'receta', string> = {
   embone: '480px',
   materiales: '680px',
-  curvas: '700px'
+  curvas: '700px',
+  receta: '740px'
 };
 
 export const AccessoriesCatalogPage: React.FC = () => {
-  const [subTab, setSubTab] = useState<'curvas' | 'embone' | 'materiales'>('curvas');
+  const [subTab, setSubTab] = useState<'curvas' | 'embone' | 'materiales' | 'receta'>('curvas');
 
   // Plan A: Ancho dinámico contextual del Drawer según el contenido de la tabla
   useEffect(() => {
@@ -46,6 +48,13 @@ export const AccessoriesCatalogPage: React.FC = () => {
         >
           Materiales (Tubo, Unión, etc.)
         </button>
+        <button
+          type="button"
+          className={`accessories-subnav-btn ${subTab === 'receta' ? 'active' : ''}`}
+          onClick={() => setSubTab('receta')}
+        >
+          Receta (BOM)
+        </button>
       </nav>
 
       {/* Contenido de la sección activa */}
@@ -53,6 +62,7 @@ export const AccessoriesCatalogPage: React.FC = () => {
         {subTab === 'curvas' && <CurveCatalogPage />}
         {subTab === 'embone' && <JointLossCatalogSection />}
         {subTab === 'materiales' && <MaterialCatalogSection />}
+        {subTab === 'receta' && <RecipeCatalogSection />}
       </div>
     </div>
   );

@@ -16,6 +16,7 @@ import { TemplateManagementModal } from '../features/manage-templates/ui/Templat
 import { useTemplatesStore } from '../features/manage-templates/model/useTemplatesStore';
 import { RejectionRulesModal } from '../features/rejection-rules/ui/RejectionRulesModal';
 import { useRejectionRulesStore } from '../features/rejection-rules/model/useRejectionRulesStore';
+import { useBductoRecipeStore } from '../features/generate-bducto/model/useBductoRecipeStore';
 
 export const App: React.FC = () => {
   const tab = useAppStore(state => state.tab);
@@ -35,8 +36,9 @@ export const App: React.FC = () => {
     // Initialize official excel templates in background
     void useTemplatesStore.getState().loadTemplates();
 
-    // Load rejection rules (Supabase-first, offline cache fallback)
+    // Load rejection rules & BDUCTOS BOM recipe (Supabase-first, offline cache fallback)
     void useRejectionRulesStore.getState().loadRules();
+    void useBductoRecipeStore.getState().loadRecipe();
 
     // Load initial cloud configuration asynchronously
     loadInitialCloudConfig();

@@ -10,7 +10,7 @@ export interface BductoDisplayRow extends BductoRow {
   viewEdit?: 'group' | 'locked';
 }
 
-const ACCESSORY_KINDS = new Set<BductoKind>(['terminal', 'union', 'adaptador', 'cinta']);
+const ACCESSORY_KINDS = new Set<BductoKind>(['terminal', 'union', 'adaptador', 'cinta', 'custom']);
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
